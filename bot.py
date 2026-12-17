@@ -2,20 +2,22 @@ import os
 import re
 import tempfile
 import logging
+import requests
 from pathlib import Path
+from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
-from google import genai
+
+load_dotenv()
 
 logging.basicConfig(format="%(asctime)s [%(levelname)s] %(message)s", level=logging.INFO)
 log = logging.getLogger("tgbot")
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ALLOWED_USER_ID = int(os.environ["ALLOWED_USER_ID"])
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+DEEPSEEK_API_KEY = os.environ["GEMINI_API_KEY"]
+DEEPSEEK_MODEL = os.environ.get("GEMINI_MODEL", "deepseek-chat")
 
-gemini = genai.Client(api_key=GEMINI_API_KEY)
 WORKDIR = Path(tempfile.gettempdir()) / "tgbot_files"
 WORKDIR.mkdir(parents=True, exist_ok=True)
 
@@ -26,6 +28,26 @@ SYSTEM_PROMPT = (
 )
 
 FENCED = re.compile(r"```[a-zA-Z0-9_+-]*\s+(\S+)\n(.*?)```", re.DOTALL)
+
+
+def call_llm(user_text: str) -> str:
+    url = "https://api.deepseek.com/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+    }
+    body = {
+        "model": DEEPSEEK_MODEL,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_text},
+        ],
+        "max_tokens": 2048,
+    }
+    r = requests.post(url, headers=headers, json=body, timeout=60)
+    if r.status_code != 200:
+        raise Exception(f"DeepSeek HTTP {r.status_code}: {r.text[:300]}")
+    return r.json()["choices"][0]["message"]["content"]
 
 
 def is_authorized(update: Update) -> bool:
@@ -70,7 +92,7 @@ async def cmd_start(update: Update, _: ContextTypes.DEFAULT_TYPE):
     if not is_authorized(update):
         return
     await update.message.reply_text(
-        "Bot đã sẵn sàng (Gemini). Gửi prompt để mình sinh code / tạo file.\n"
+        "Bot đã sẵn sàng (DeepSeek). Gửi prompt để mình sinh code / tạo file.\n"
         "Ví dụ: 'Viết script Python crawl báo và xuất ra crawl.py'"
     )
 
@@ -87,15 +109,10 @@ async def handle_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.chat.send_action("typing")
 
     try:
-        prompt = f"{SYSTEM_PROMPT}\n\nNgười dùng: {user_text}"
-        resp = gemini.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=prompt,
-        )
-        reply = resp.text or ""
+        reply = call_llm(user_text)
     except Exception as e:
-        log.exception("Gemini error")
-        await update.message.reply_text(f"Lỗi gọi Gemini: {e}")
+        log.exception("LLM error")
+        await update.message.reply_text(f"Lỗi gọi AI: {e}")
         return
 
     files = extract_files(reply)
