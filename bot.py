@@ -15,8 +15,8 @@ log = logging.getLogger("tgbot")
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ALLOWED_USER_ID = int(os.environ["ALLOWED_USER_ID"])
-DEEPSEEK_API_KEY = os.environ["GEMINI_API_KEY"]
-DEEPSEEK_MODEL = os.environ.get("GEMINI_MODEL", "deepseek-chat")
+GROQ_API_KEY = os.environ["GEMINI_API_KEY"]
+GROQ_MODEL = os.environ.get("GEMINI_MODEL", "llama-3.3-70b-versatile")
 
 WORKDIR = Path(tempfile.gettempdir()) / "tgbot_files"
 WORKDIR.mkdir(parents=True, exist_ok=True)
@@ -31,13 +31,13 @@ FENCED = re.compile(r"```[a-zA-Z0-9_+-]*\s+(\S+)\n(.*?)```", re.DOTALL)
 
 
 def call_llm(user_text: str) -> str:
-    url = "https://api.deepseek.com/chat/completions"
+    url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
         "Content-Type": "application/json",
-        "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+        "Authorization": f"Bearer {GROQ_API_KEY}",
     }
     body = {
-        "model": DEEPSEEK_MODEL,
+        "model": GROQ_MODEL,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_text},
@@ -46,7 +46,7 @@ def call_llm(user_text: str) -> str:
     }
     r = requests.post(url, headers=headers, json=body, timeout=60)
     if r.status_code != 200:
-        raise Exception(f"DeepSeek HTTP {r.status_code}: {r.text[:300]}")
+        raise Exception(f"Groq HTTP {r.status_code}: {r.text[:300]}")
     return r.json()["choices"][0]["message"]["content"]
 
 
@@ -92,7 +92,7 @@ async def cmd_start(update: Update, _: ContextTypes.DEFAULT_TYPE):
     if not is_authorized(update):
         return
     await update.message.reply_text(
-        "Bot đã sẵn sàng (DeepSeek). Gửi prompt để mình sinh code / tạo file.\n"
+        "Bot đã sẵn sàng (Groq). Gửi prompt để mình sinh code / tạo file.\n"
         "Ví dụ: 'Viết script Python crawl báo và xuất ra crawl.py'"
     )
 
