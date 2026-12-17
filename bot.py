@@ -16,15 +16,18 @@ log = logging.getLogger("tgbot")
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ALLOWED_USER_ID = int(os.environ["ALLOWED_USER_ID"])
 GROQ_API_KEY = os.environ["GEMINI_API_KEY"]
-GROQ_MODEL = os.environ.get("GEMINI_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL = os.environ.get("GEMINI_MODEL", "openai/gpt-oss-120b")
 
 WORKDIR = Path(tempfile.gettempdir()) / "tgbot_files"
 WORKDIR.mkdir(parents=True, exist_ok=True)
 
 SYSTEM_PROMPT = (
-    "Bạn là trợ lý lập trình. Khi người dùng yêu cầu tạo file, hãy trả lời bằng một code block "
-    "có tên file ở dòng đầu theo dạng: ```language filename.ext\n...\n```\n"
-    "Chỉ tạo file khi được yêu cầu rõ ràng. Câu hỏi thường thì trả lời text bình thường."
+    "Bạn là trợ lý lập trình và kỹ thuật chuyên nghiệp. "
+    "Luôn trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào kỹ thuật. "
+    "Không bao giờ trả lời bằng tiếng Anh trừ khi người dùng viết tiếng Anh hoặc yêu cầu rõ ràng. "
+    "Khi người dùng yêu cầu tạo file hoặc viết code, hãy trả lời bằng một code block, "
+    "tên file đặt ở dòng đầu tiên theo dạng: ```language filename.ext\\n...\\n```. "
+    "Chỉ tạo file khi người dùng yêu cầu rõ ràng; các câu hỏi thường thì trả lời bằng văn bản bình thường."
 )
 
 FENCED = re.compile(r"```[a-zA-Z0-9_+-]*\s+(\S+)\n(.*?)```", re.DOTALL)
@@ -43,8 +46,9 @@ def call_llm(user_text: str) -> str:
             {"role": "user", "content": user_text},
         ],
         "max_tokens": 2048,
+        "temperature": 0.3,
     }
-    r = requests.post(url, headers=headers, json=body, timeout=60)
+    r = requests.post(url, headers=headers, json=body, timeout=90)
     if r.status_code != 200:
         raise Exception(f"Groq HTTP {r.status_code}: {r.text[:300]}")
     return r.json()["choices"][0]["message"]["content"]
@@ -55,6 +59,8 @@ def is_authorized(update: Update) -> bool:
 
 
 async def safe_send_text(update: Update, text: str):
+    if not text:
+        return
     if len(text) <= 4096:
         await update.message.reply_text(text)
         return
@@ -92,9 +98,15 @@ async def cmd_start(update: Update, _: ContextTypes.DEFAULT_TYPE):
     if not is_authorized(update):
         return
     await update.message.reply_text(
-        "Bot đã sẵn sàng (Groq). Gửi prompt để mình sinh code / tạo file.\n"
+        "Bot đã sẵn sàng. Gửi prompt bằng tiếng Việt để mình sinh code / tạo file.\n"
         "Ví dụ: 'Viết script Python crawl báo và xuất ra crawl.py'"
     )
+
+
+async def cmd_reset(update: Update, _: ContextTypes.DEFAULT_TYPE):
+    if not is_authorized(update):
+        return
+    await update.message.reply_text("Bot không lưu lịch sử hội thoại. Bạn cứ nhắn tiếp bình thường.")
 
 
 async def handle_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -102,8 +114,8 @@ async def handle_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Bot này là riêng tư.")
         return
 
-    user_text = update.message.text or ""
-    if not user_text.strip():
+    user_text = (update.message.text or "").strip()
+    if not user_text:
         return
 
     await update.message.chat.send_action("typing")
@@ -134,6 +146,7 @@ async def handle_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 def main():
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("reset", cmd_reset))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
     log.info("Bot started")
     app.run_polling(allowed_updates=["message"])
