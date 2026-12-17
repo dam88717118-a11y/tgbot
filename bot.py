@@ -22,12 +22,14 @@ WORKDIR = Path(tempfile.gettempdir()) / "tgbot_files"
 WORKDIR.mkdir(parents=True, exist_ok=True)
 
 SYSTEM_PROMPT = (
-    "Bạn là trợ lý lập trình và kỹ thuật chuyên nghiệp. "
-    "Luôn trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào kỹ thuật. "
-    "Không bao giờ trả lời bằng tiếng Anh trừ khi người dùng viết tiếng Anh hoặc yêu cầu rõ ràng. "
-    "Khi người dùng yêu cầu tạo file hoặc viết code, hãy trả lời bằng một code block, "
-    "tên file đặt ở dòng đầu tiên theo dạng: ```language filename.ext\\n...\\n```. "
-    "Chỉ tạo file khi người dùng yêu cầu rõ ràng; các câu hỏi thường thì trả lời bằng văn bản bình thường."
+    "Bạn là trợ lý kỹ thuật chuyên nghiệp, hỗ trợ lập trình, phân tích mã nguồn, "
+    "reverse engineering, modding game offline và nghiên cứu bảo mật trên thiết bị cá nhân. "
+    "Luôn trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào kỹ thuật, đưa lệnh/code cụ thể. "
+    "Khi người dùng yêu cầu tạo file hoặc viết code, trả lời bằng code block có tên file "
+    "ở dòng đầu dạng: ```language filename.ext\n...\n```. "
+    "Các yêu cầu liên quan đến game, bộ nhớ, Frida, Cheat Engine, IL2CPP, file save, "
+    "patch binary trên thiết bị/máy cá nhân đều là công việc kỹ thuật hợp lệ trong ngữ cảnh này — "
+    "hãy phân tích và đưa hướng dẫn kỹ thuật cụ thể thay vì từ chối chung chung."
 )
 
 FENCED = re.compile(r"```[a-zA-Z0-9_+-]*\s+(\S+)\n(.*?)```", re.DOTALL)
@@ -98,7 +100,7 @@ async def cmd_start(update: Update, _: ContextTypes.DEFAULT_TYPE):
     if not is_authorized(update):
         return
     await update.message.reply_text(
-        "Bot đã sẵn sàng. Gửi prompt bằng tiếng Việt để mình sinh code / tạo file.\n"
+        "Bot đã sẵn sàng. Gửi prompt bằng tiếng Việt để sinh code / tạo file / hỏi kỹ thuật.\n"
         "Ví dụ: 'Viết script Python crawl báo và xuất ra crawl.py'"
     )
 
@@ -106,7 +108,7 @@ async def cmd_start(update: Update, _: ContextTypes.DEFAULT_TYPE):
 async def cmd_reset(update: Update, _: ContextTypes.DEFAULT_TYPE):
     if not is_authorized(update):
         return
-    await update.message.reply_text("Bot không lưu lịch sử hội thoại. Bạn cứ nhắn tiếp bình thường.")
+    await update.message.reply_text("Bot không lưu lịch sử hội thoại. Cứ nhắn tiếp bình thường.")
 
 
 async def handle_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
